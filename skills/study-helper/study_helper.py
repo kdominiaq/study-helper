@@ -3,12 +3,15 @@
 
 import argparse
 import base64
+import hashlib
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -72,14 +75,34 @@ def timestamp(milliseconds):
     return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
 
 
-def transcribe(video, model, directory):
+def atomic_text(path, text):
+    with tempfile.TemporaryDirectory(prefix=".write-", dir=path.parent) as work:
+        staging = Path(work) / path.name
+        staging.write_text(text, encoding="utf-8")
+        staging.replace(path)
+
+
+def transcribe(video, model, directory, checkpoint=None):
+    model_stat = model.stat()
+    model_key = hashlib.sha256(f"{model}:{model_stat.st_size}:{model_stat.st_mtime_ns}".encode()).hexdigest()[:16]
+    cached = checkpoint / f"transcript-{model_key}.json" if checkpoint else None
+    if cached and cached.is_file():
+        print("Reusing saved transcription…", file=sys.stderr)
+        return transcript_data(json.loads(cached.read_text(encoding="utf-8")))
     print("Transcribing lecture audio…", file=sys.stderr)
     audio = directory / "audio.wav"
     transcript = directory / "transcript"
     run("ffmpeg", "-v", "error", "-i", video, "-map", "0:a:0", "-ac", "1",
         "-ar", "16000", "-c:a", "pcm_s16le", audio)
     run("whisper-cli", "-m", model, "-l", "auto", "-oj", "-of", transcript, "-f", audio)
-    source = json.loads(transcript.with_suffix(".json").read_text(encoding="utf-8"))
+    text = transcript.with_suffix(".json").read_text(encoding="utf-8")
+    result = transcript_data(json.loads(text))
+    if cached:
+        atomic_text(cached, text)
+    return result
+
+
+def transcript_data(source):
     segments = [
         (segment["offsets"]["from"], segment["text"].strip())
         for segment in source["transcription"]
@@ -123,7 +146,13 @@ def frames_for_window(video, start, end, directory):
     return frames
 
 
-def lecture_evidence(video, segments, model, directory):
+def check_interrupt(marker):
+    if marker and marker.exists():
+        raise RuntimeError("Import interrupted.")
+
+
+def lecture_evidence(video, segments, model, directory, language, checkpoint=None, partial=None,
+                     interrupt=None):
     streams = run(
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
         "format=duration:stream=index", "-of", "json", video
@@ -131,31 +160,70 @@ def lecture_evidence(video, segments, model, directory):
     metadata = json.loads(streams)
     if not metadata["streams"]:
         raise RuntimeError("The recording does not contain a video stream.")
-    duration = float(metadata["format"]["duration"])
-    for start in range(0, int(duration) + 1, 120):
-        if start >= duration:
-            break
-        end = min(start + 120, int(duration) + 1)
+    duration = math.ceil(float(metadata["format"]["duration"]))
+    windows = list(range(0, duration, 120))
+    parts = {}
+    if checkpoint:
+        parts = {
+            index: json.loads(path.read_text(encoding="utf-8"))
+            for index in range(len(windows))
+            if (path := checkpoint / f"window-{index:05}.json").is_file()
+        }
+
+    def publish_partial():
+        if partial and parts:
+            atomic_text(partial, "\n\n".join(parts[index]["note"] for index in sorted(parts)) + "\n")
+
+    publish_partial()
+    for index, start in enumerate(windows):
+        check_interrupt(interrupt)
+        if index in parts:
+            yield parts[index]["note"]
+            continue
+        end = min(start + 120, duration)
+        started = time.monotonic()
+        seconds = sum(part["seconds"] for part in parts.values())
+        if checkpoint:
+            print("PROGRESS " + json.dumps({
+                "done": len(parts), "total": len(windows), "start": start, "end": end,
+                "average": seconds / len(parts) if parts else None, "started": time.time(),
+            }), file=sys.stderr, flush=True)
         spoken = [
             f"[video {timestamp(offset)}] {text}"
             for offset, text in segments if start * 1000 <= offset < end * 1000
         ]
         frames = frames_for_window(video, start, end, directory)
         labels = ", ".join(label for label, _ in frames) or "No frames available"
-        yield generate(
+        note = generate(
             model,
             "Extract concise study evidence from this part of a lecture. Combine spoken "
             "explanations and relevant visual details. Preserve definitions, equations, "
             "conditions and worked examples. Identify distinct audio and visual evidence "
             "where they differ. Cite the supplied labels beside each point. "
+            f"Write short Markdown study notes in {json.dumps(language)}. "
             f"The images are ordered as follows: {labels}.\n\n"
             f"Transcript:\n" + "\n".join(spoken),
             [path for _, path in frames],
         )
+        note = f"## {timestamp(start * 1000)}–{timestamp(end * 1000)}\n\n{note}"
+        part = {"note": note, "seconds": time.monotonic() - started}
+        if checkpoint:
+            atomic_text(checkpoint / f"window-{index:05}.json", json.dumps(part, ensure_ascii=False))
+        parts[index] = part
+        publish_partial()
+        if checkpoint and interrupt and interrupt.exists():
+            print("PROGRESS " + json.dumps({
+                "done": len(parts), "total": len(windows), "start": None, "end": None,
+                "average": None, "started": None,
+            }), file=sys.stderr, flush=True)
+            check_interrupt(interrupt)
+        yield note
+    print("Preparing notes and quiz…", file=sys.stderr, flush=True)
 
 
-def slide_evidence(slides, model):
+def slide_evidence(slides, model, interrupt=None):
     for start in range(0, len(slides), 4):
+        check_interrupt(interrupt)
         batch = slides[start:start + 4]
         labels = ", ".join(f"slide {index}" for index in range(start + 1, start + 1 + len(batch)))
         yield generate(
@@ -167,7 +235,12 @@ def slide_evidence(slides, model):
         )
 
 
-def write_materials(notes, model, language, output):
+def report_materials_progress(step, part, total):
+    print("MATERIALS " + json.dumps({"step": step, "part": part, "total": total}),
+          file=sys.stderr, flush=True)
+
+
+def write_materials(notes, model, language, output, check=lambda: None, report=None):
     # Bound the context of each model request for long lecture recordings.
     groups = []
     group = []
@@ -182,7 +255,10 @@ def write_materials(notes, model, language, output):
         groups.append(group)
 
     summaries, quizzes = [], []
-    for group in groups:
+    for part, group in enumerate(groups, 1):
+        check()
+        if report:
+            report("summary", part, len(groups))
         evidence = "\n\n".join(group)
         language_instruction = (
             "Write all headings, explanations, questions and answers in the following "
@@ -195,6 +271,9 @@ def write_materials(notes, model, language, output):
             "Keep original source labels with key facts and preserve any disagreement. "
             f"\n\nSource evidence:\n{evidence}",
         ))
+        check()
+        if report:
+            report("quiz", part, len(groups))
         quizzes.append(generate(
             model,
             f"{language_instruction} Create a short Markdown study quiz. Use questions "
@@ -202,6 +281,9 @@ def write_materials(notes, model, language, output):
             "separate answer key below the questions with explanations and source labels. "
             f"\n\nSource evidence:\n{evidence}",
         ))
+    check()
+    if report:
+        report("saving", len(groups), len(groups))
     output.mkdir(parents=True, exist_ok=True)
     for name, sections in (("summary.md", summaries), ("quiz.md", quizzes)):
         target = output / name
@@ -217,6 +299,9 @@ def main():
     parser.add_argument("--model", default="gemma3:4b", help="Installed Ollama vision model")
     parser.add_argument("--language", default="auto", help="auto, ask, or a language such as English")
     parser.add_argument("--output", type=Path, default=Path("study-output"), help="Output directory")
+    parser.add_argument("--checkpoint", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--partial", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--interrupt-file", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not args.video and not args.slides:
         parser.error("Provide --video, --slides, or both.")
@@ -234,17 +319,22 @@ def main():
     if missing:
         parser.error("Missing commands: " + ", ".join(missing))
     args.output = args.output.resolve()
+    if args.checkpoint:
+        args.checkpoint.mkdir(parents=True, exist_ok=True)
     for name in ("summary.md", "quiz.md"):
         if (args.output / name).exists():
             parser.error(f"Output already exists: {args.output / name}. Choose another --output.")
 
     with tempfile.TemporaryDirectory(prefix="study-helper-") as directory:
         work = Path(directory)
+        check_interrupt(args.interrupt_file)
         segments, detected = (
-            transcribe(args.video.resolve(), args.whisper_model.resolve(), work)
+            transcribe(args.video.resolve(), args.whisper_model.resolve(), work, args.checkpoint)
             if args.video else ([], None)
         )
+        check_interrupt(args.interrupt_file)
         slides = render_slides(args.slides.resolve(), work) if args.slides else []
+        check_interrupt(args.interrupt_file)
         if not detected and slides and args.language in {"auto", "ask"}:
             result = json.loads(generate(
                 args.model,
@@ -259,11 +349,21 @@ def main():
             ))
             detected = result["language"].strip() or None
         language = choose_language(args.language, detected)
-        evidence = list(slide_evidence(slides, args.model))
+        evidence = list(slide_evidence(slides, args.model, args.interrupt_file))
         if args.video:
             print("Combining transcript and video frames…", file=sys.stderr)
-            evidence.extend(lecture_evidence(args.video.resolve(), segments, args.model, work))
-        write_materials(evidence, args.model, language, args.output)
+            fragments = None
+            if args.checkpoint:
+                options = hashlib.sha256(f"{args.model}\0{language}".encode()).hexdigest()[:16]
+                fragments = args.checkpoint / options
+                fragments.mkdir(exist_ok=True)
+            evidence.extend(lecture_evidence(
+                args.video.resolve(), segments, args.model, work, language, fragments, args.partial,
+                args.interrupt_file,
+            ))
+        write_materials(evidence, args.model, language, args.output,
+                        lambda: check_interrupt(args.interrupt_file),
+                        report_materials_progress if args.interrupt_file else None)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ from collections import defaultdict
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import mimetypes
 import os
 from pathlib import Path
 import re
@@ -18,10 +19,11 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+import unicodedata
+from urllib.parse import parse_qs, quote, urlsplit
 import webbrowser
 
-from study_helper import generate, write_materials
+from study_helper import atomic_text, generate, write_materials
 from launch_study_helper import configure_path
 
 
@@ -30,7 +32,10 @@ OUTPUT = "study-output"
 MATERIAL_FOLDERS = {"materials", "materiały"}
 NO_EVIDENCE = "(No local Markdown evidence yet.)"
 VIDEO_TYPES = {".mp4", ".mkv", ".mov", ".webm", ".m4v"}
-IMPORT_TYPES = VIDEO_TYPES | {".pdf", ".md"}
+PRESENTATION_TYPES = {".ppt", ".pptx"}
+OPENABLE_TYPES = VIDEO_TYPES | PRESENTATION_TYPES | {".pdf"}
+IMPORT_TYPES = OPENABLE_TYPES | {".md"}
+STREAMABLE_TYPES = VIDEO_TYPES | {".pdf"}
 REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
@@ -84,7 +89,7 @@ def course_files(subject, workspace=None, skip_output=False):
 
 def markdown_files(subject, workspace=None):
     return {label: path for label, path in course_files(subject, workspace).items()
-            if label.suffix.lower() == ".md"}
+            if visible_note(subject, label, path)}
 
 
 def course_label(path, subject, workspace):
@@ -100,13 +105,28 @@ def starter_knowledge(subject):
     return f"# {subject.name}\n\nAdd course conventions, scope, key concepts, and corrections here."
 
 
+def visible_note(subject, label, path):
+    if label.suffix.lower() != ".md":
+        return False
+    if label != Path("KNOWLEDGE.md"):
+        return True
+    try:
+        content = read_text(path).strip()
+    except FileNotFoundError:
+        return False
+    return bool(content) and content != starter_knowledge(subject)
+
+
 def is_source_note(label):
     parts = label.parts
     return len(parts) > 1 and parts[0].casefold() in MATERIAL_FOLDERS
 
 
 def read_flashcards(subject):
-    path = subject / OUTPUT / "flashcards.json"
+    return read_card_file(subject / OUTPUT / "flashcards.json")
+
+
+def read_card_file(path):
     if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
         return []
     try:
@@ -128,11 +148,19 @@ def validated_cards(value):
     return [{field: card[field].strip() for field in CARD_FIELDS} for card in cards]
 
 
-def evidence_for(subject, query, exclude=None, limit=10_000, workspace=None):
-    terms = set(re.findall(r"\b\w{3,}\b", query.casefold()))
+def search_terms(text):
+    normalized = unicodedata.normalize("NFKD", text.casefold().replace("ł", "l"))
+    plain = "".join(char for char in normalized if not unicodedata.combining(char))
+    return set(re.findall(r"\b\w{3,}\b", plain))
+
+
+def evidence_for(subject, query, exclude=None, limit=10_000, workspace=None, include_drafts=False):
+    terms = search_terms(query)
     candidates = []
     for relative, path in markdown_files(subject, workspace).items():
-        if path == exclude or path.name in {"quiz.md", "review.md"} or is_source_note(relative):
+        draft = path.name.endswith("-in-progress.md")
+        if (path == exclude or path.name in {"quiz.md", "review.md"}
+            or is_source_note(relative) or (draft and not (include_drafts and relative.parts[0] == OUTPUT))):
             continue
         label = relative.as_posix()
         content = read_text(path)
@@ -143,13 +171,13 @@ def evidence_for(subject, query, exclude=None, limit=10_000, workspace=None):
             chunk = chunk.strip()
             if not chunk:
                 continue
-            words = set(re.findall(r"\b\w{3,}\b", (label + " " + chunk).casefold()))
+            words = search_terms(label + " " + chunk)
             priority = len(terms & words) + (4 if label == "KNOWLEDGE.md" else 0)
-            candidates.append((priority, label, chunk[:1600]))
-    candidates.sort(key=lambda item: -item[0])
+            candidates.append((priority, draft, label, chunk[:1600]))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
     excerpts = []
     remaining = limit
-    for _, label, chunk in candidates:
+    for _, _, label, chunk in candidates:
         excerpt = f"[{label}]\n{chunk}"
         if len(excerpt) > remaining:
             break
@@ -216,7 +244,7 @@ def material_groups(subject, workspace):
     groups = defaultdict(list)
     for label, path in course_files(subject, workspace, skip_output=True).items():
         if path.suffix.lower() == ".md":
-            if label == Path("KNOWLEDGE.md") and read_text(path).strip() == starter_knowledge(subject):
+            if not visible_note(subject, label, path):
                 continue
             yield (path,)
         elif path.suffix.lower() in VIDEO_TYPES | {".pdf"}:
@@ -268,6 +296,10 @@ def review_material(model, subject, paths, summary, language, exclude=None, work
     return "# Course review\n\nNo discrepancies were identified in the checked material.\n"
 
 
+class ImportInterrupted(RuntimeError):
+    pass
+
+
 class Dashboard:
     def __init__(self, args):
         self.lock = threading.Lock()
@@ -284,6 +316,11 @@ class Dashboard:
         self.jobs = {}
         self.observed = {}
         self.error = ""
+        self.queue_paused = False
+        self.active_key = None
+        self.interruption = None
+        self.control_path = None
+        self.wake = threading.Event()
         if args.root:
             self.configure(str(args.root), args.language, str(args.whisper_model or ""))
 
@@ -360,13 +397,6 @@ class Dashboard:
                 course = subject.relative_to(self.root).as_posix()
                 workspace = self.workspace(subject)
                 workspace.mkdir(parents=True, exist_ok=True)
-                knowledge = workspace / "KNOWLEDGE.md"
-                try:
-                    if not (subject / knowledge.name).exists():
-                        with knowledge.open("x", encoding="utf-8") as stream:
-                            stream.write(starter_knowledge(subject) + "\n")
-                except FileExistsError:
-                    pass
                 for paths in material_groups(subject, workspace):
                     try:
                         key = f"{course}/{fingerprint(subject, paths, workspace)}"
@@ -387,18 +417,53 @@ class Dashboard:
                                               flagged=review.startswith("# Review suggested"))
                     elif key not in self.jobs:
                         self.jobs[key] = dict(subject=course, files=files, status="Waiting")
+                    if any(path.suffix.lower() in VIDEO_TYPES for path in paths):
+                        self.jobs[key]["partial"] = (Path(OUTPUT) / f"{output.name}-in-progress.md").as_posix()
                     if (
-                        pending is None and now - observed[key] >= self.interval
+                        pending is None and not self.queue_paused and now - observed[key] >= self.interval
                         and self.jobs[key]["status"] == "Waiting"
                     ):
                         pending = (key, subject, paths, output)
             self.observed = observed
             self.jobs = {key: job for key, job in self.jobs.items() if key in observed}
             if pending:
-                self.jobs[pending[0]]["status"] = "Processing"
+                self.active_key = pending[0]
+                self.jobs[self.active_key].update(status="Processing", message="")
             return pending
 
+    def control_queue(self, action, course=None, files=None):
+        with self.lock:
+            if action == "restart":
+                for job in self.jobs.values():
+                    if job["status"] == "Stopped" and job["subject"] == course and job["files"] == files:
+                        job.update(status="Waiting", message="")
+                        break
+                else:
+                    raise ValueError("This task is no longer stopped.")
+            elif action == "start":
+                if self.interruption:
+                    raise ValueError("Wait for the current import to stop.")
+                self.queue_paused = False
+                for job in self.jobs.values():
+                    if job["status"] == "Paused":
+                        job.update(status="Waiting", message="")
+            elif action in {"pause", "stop"}:
+                self.queue_paused = True
+                if self.active_key:
+                    if action == "stop" or not self.interruption:
+                        self.interruption = "Stopped" if action == "stop" else "Paused"
+                    if self.control_path:
+                        self.control_path.touch()
+            else:
+                raise ValueError("Unknown queue action.")
+        self.wake.set()
+
+    def check_import(self):
+        if self.interruption:
+            raise ImportInterrupted()
+
     def import_material(self, key, subject, paths, output):
+        self.check_import()
         workspace = output.parent.parent
         command = [
             sys.executable, "-u", str(APP / "study_helper.py"),
@@ -406,13 +471,21 @@ class Dashboard:
         ]
         for path in paths:
             command.extend(["--slides" if path.suffix.lower() == ".pdf" else "--video", str(path)])
-        if any(path.suffix.lower() in VIDEO_TYPES for path in paths):
+        video = any(path.suffix.lower() in VIDEO_TYPES for path in paths)
+        if video:
             if not self.whisper_model:
                 raise RuntimeError("Set the path to a multilingual Whisper model for recordings.")
             command.extend(["--whisper-model", str(self.whisper_model)])
         output.parent.mkdir(exist_ok=True)
         if output.parent.is_symlink():
             raise RuntimeError("The course output folder must be a local directory.")
+        checkpoint = prepared = partial = None
+        if video:
+            checkpoint = output.parent / ".checkpoints" / output.name
+            options = hashlib.sha256(f"{self.model}\0{self.language}".encode()).hexdigest()[:16]
+            prepared = checkpoint / f"prepared-{options}"
+            partial = output.parent / f"{output.name}-in-progress.md"
+            command.extend(["--checkpoint", str(checkpoint), "--partial", str(partial)])
         with tempfile.TemporaryDirectory(prefix=".import-", dir=output.parent) as temp:
             staging = Path(temp) / "notes"
             if paths[0].suffix.lower() == ".md":
@@ -442,35 +515,87 @@ class Dashboard:
                         f"[{label}]\n{summary[start:start + 10000]}"
                         for start in range(0, len(summary), 10000)
                     ]
-                    write_materials(excerpts, self.model, language, staging)
+                    write_materials(excerpts, self.model, language, staging, self.check_import)
                     summary = read_text(staging / "summary.md")
                 else:
                     staging.mkdir()
                 self.finish_review(key, subject, paths, staging, output, summary, exclude=source)
                 return
-            with subprocess.Popen(
-                command + ["--output", str(staging)], stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            ) as process:
-                last_line = ""
-                for line in process.stdout:
-                    last_line = line.strip()
-                    with self.lock:
-                        self.jobs[key]["message"] = last_line[:350]
-                if process.wait():
-                    raise RuntimeError(last_line or f"Study Helper exited with status {process.returncode}.")
+            if prepared and all((prepared / name).is_file() for name in ("summary.md", "quiz.md")):
+                shutil.copytree(prepared, staging)
+            else:
+                self.run_import(key, command + ["--output", str(staging)])
+                if prepared:
+                    prepared.mkdir(parents=True, exist_ok=True)
+                    for name in ("summary.md", "quiz.md"):
+                        atomic_text(prepared / name, read_text(staging / name))
             summary = read_text(staging / "summary.md")
+            self.check_import()
+            if video and not (staging / "flashcards.json").is_file():
+                with self.lock:
+                    self.jobs[key].pop("generation", None)
+                    self.jobs[key]["message"] = "Preparing flashcards…"
+                label = (output / "summary.md").relative_to(workspace).as_posix()
+                cards = self.make_flashcards(f"[{label}]\n{summary[:12000]}", allow_empty=True)
+                data = json.dumps({"cards": cards}, ensure_ascii=False)
+                atomic_text(staging / "flashcards.json", data)
+                atomic_text(prepared / "flashcards.json", data)
             self.finish_review(key, subject, paths, staging, output, summary)
+            if partial:
+                partial.unlink(missing_ok=True)
+
+    def run_import(self, key, command):
+        marker = Path(command[-1]).parent / "interrupt"
+        with self.lock:
+            self.check_import()
+            self.control_path = marker
+        try:
+            self.read_import_process(key, command + ["--interrupt-file", str(marker)])
+        finally:
+            with self.lock:
+                self.control_path = None
+
+    def read_import_process(self, key, command):
+        with subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True,
+        ) as process:
+            last_line = ""
+            for line in process.stdout:
+                last_line = line.strip()
+                with self.lock:
+                    job = self.jobs[key]
+                    if last_line.startswith("PROGRESS "):
+                        job["progress"] = json.loads(last_line[9:])
+                        job["message"] = "Combining transcript and video frames…"
+                    elif last_line.startswith("MATERIALS "):
+                        job["generation"] = json.loads(last_line[10:])
+                        job["message"] = "Preparing notes and quiz…"
+                    elif not job.get("generation") or last_line.startswith("Error:"):
+                        job["message"] = last_line[:350]
+                        if last_line == "Preparing notes and quiz…":
+                            progress = job.get("progress")
+                            if progress:
+                                progress.update(done=progress["total"], start=None, end=None, average=None)
+            returncode = process.wait()
+            self.check_import()
+            if returncode:
+                raise RuntimeError(last_line or f"Study Helper exited with status {process.returncode}.")
 
     def finish_review(self, key, subject, paths, staging, output, summary, exclude=None):
         with self.lock:
+            self.check_import()
+            self.jobs[key].pop("generation", None)
             self.jobs[key]["message"] = "Checking course placement and discrepancies…"
         workspace = output.parent.parent
         review = review_material(self.model, subject, paths, summary, self.language, exclude, workspace)
         (staging / "review.md").write_text(review, encoding="utf-8")
         if fingerprint(subject, paths, workspace) != key.rsplit("/", 1)[1]:
             raise RuntimeError("Source changed during processing. The updated version will be queued.")
-        staging.rename(output)
+        with self.lock:
+            self.check_import()
+            staging.rename(output)
+            self.active_key = None
 
     def watch(self):
         while True:
@@ -483,11 +608,17 @@ class Dashboard:
                         self.import_material(key, *material)
                     except (OSError, RuntimeError, ValueError, KeyError) as error:
                         with self.lock:
-                            self.jobs[key].update(status="Needs attention", message=str(error))
+                            self.jobs[key].pop("generation", None)
+                            if self.interruption:
+                                self.jobs[key].update(status=self.interruption, message="")
+                            else:
+                                self.jobs[key].update(status="Needs attention", message=str(error))
+                            self.active_key = self.interruption = None
                     pending = self.scan()
             except (OSError, RuntimeError, ValueError) as error:
                 self.error = str(error)
-            time.sleep(self.interval)
+            self.wake.wait(self.interval)
+            self.wake.clear()
 
     def subject(self, name):
         with self.lock:
@@ -498,11 +629,29 @@ class Dashboard:
                     return subject
         raise ValueError("Choose a course first.")
 
+    def source_file(self, course, name, suffixes):
+        subject = self.subject(course)
+        files = course_files(subject, self.workspace(subject), skip_output=True)
+        return next((path for label, path in files.items()
+                     if label.as_posix() == name and path.suffix.lower() in suffixes), None)
+
+    def open_presentation(self, target):
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(target), "open")
+            elif sys.platform == "darwin":
+                subprocess.run(["/usr/bin/open", str(target)], check=True,
+                               capture_output=True, timeout=10)
+            else:
+                raise ValueError("Opening presentations is available on macOS and Windows.")
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError("Could not open the presentation in the default application.") from error
+
     def add_file(self, course, name, stream, size):
         if not name or name.startswith(".") or any(char in name for char in ("/", "\\", "\0")):
             raise ValueError("Invalid file name.")
         if Path(name).suffix.lower() not in IMPORT_TYPES:
-            raise ValueError("Choose a video, PDF or Markdown file.")
+            raise ValueError("Choose a video, PDF, PowerPoint or Markdown file.")
         if size <= 0:
             raise ValueError("The file is empty.")
         subject = self.subject(course)
@@ -538,33 +687,60 @@ class Dashboard:
     def state(self):
         with self.lock:
             courses = []
+            jobs = []
+            workspaces = {}
             if self.root:
                 for subject in subjects_in(self.root):
                     workspace = self.workspace(subject)
+                    workspaces[subject.relative_to(self.root).as_posix()] = workspace
                     files = course_files(subject, workspace)
                     courses.append(dict(
                         id=subject.relative_to(self.root).as_posix(),
                         name=subject.name,
-                        documents=[path.as_posix() for path in files if path.suffix.lower() == ".md"],
+                        documents=[label.as_posix() for label, path in files.items()
+                                   if visible_note(subject, label, path)],
                         materials=[path.as_posix() for path in files
                                    if path.parts[0] != OUTPUT and (
-                                       path.suffix.lower() in VIDEO_TYPES | {".pdf"} or
+                                       path.suffix.lower() in OPENABLE_TYPES or
                                        (path.suffix.lower() == ".md" and is_source_note(path))
                                    )],
-                        cards=read_flashcards(workspace) or read_flashcards(subject),
+                        cards=(read_flashcards(workspace) or read_flashcards(subject)) + [
+                            card for label, path in files.items()
+                            if len(label.parts) > 2 and label.parts[0] == OUTPUT
+                            and label.name == "flashcards.json" for card in read_card_file(path)
+                        ],
                     ))
+            for stored in self.jobs.values():
+                job = dict(stored)
+                if job.get("partial") and (workspace := workspaces.get(job["subject"])):
+                    try:
+                        job["partialVersion"] = (workspace / job["partial"]).stat().st_mtime_ns
+                    except FileNotFoundError:
+                        job.pop("partial")
+                jobs.append(job)
             return dict(
                 root=str(self.root or ""), storage=str(self.storage or ""), model=self.model, courses=courses,
+                documentsFiltered=True, opensPresentations=True,
                 language=self.language, whisper=str(self.whisper_model or ""),
-                jobs=list(self.jobs.values()), error=self.error, interval=self.interval,
+                jobs=jobs, error=self.error, interval=self.interval,
+                queuePaused=self.queue_paused, queueInterruption=self.interruption,
             )
 
     def flashcards(self, name):
         subject = self.subject(name)
         workspace = self.workspace(subject)
-        evidence = evidence_for(subject, "", limit=12_000, workspace=workspace)
+        evidence = evidence_for(subject, "", limit=12_000, workspace=workspace, include_drafts=True)
         if evidence == NO_EVIDENCE:
             raise ValueError("Add course notes before generating flashcards.")
+        cards = self.make_flashcards(evidence)
+        folder = workspace / OUTPUT
+        folder.mkdir(parents=True, exist_ok=True)
+        if folder.is_symlink():
+            raise ValueError("The course output folder must be a local directory.")
+        atomic_text(folder / "flashcards.json", json.dumps({"cards": cards}, ensure_ascii=False))
+        return cards
+
+    def make_flashcards(self, evidence, allow_empty=False):
         language = self.language
         instruction = (
             "Use the prevailing language of the notes." if language == "auto" else
@@ -580,16 +756,8 @@ class Dashboard:
         cards = validated_cards(json.loads(response))
         labels = set(re.findall(r"^\[([^\n]+)\]$", evidence, re.MULTILINE))
         cards = [card for card in cards if card["source"].strip("[]") in labels]
-        if not cards:
+        if not cards and not allow_empty:
             raise ValueError("No flashcards could be grounded in the course notes.")
-        folder = workspace / OUTPUT
-        folder.mkdir(parents=True, exist_ok=True)
-        if folder.is_symlink():
-            raise ValueError("The course output folder must be a local directory.")
-        with tempfile.TemporaryDirectory(prefix=".cards-", dir=folder) as directory:
-            staging = Path(directory) / "flashcards.json"
-            staging.write_text(json.dumps({"cards": cards}, ensure_ascii=False), encoding="utf-8")
-            staging.replace(folder / "flashcards.json")
         return cards
 
     def chat(self, name, messages):
@@ -604,7 +772,10 @@ class Dashboard:
             lines.append(f"{role}: {content[:2400]}")
         if messages[-1]["role"] != "user" or not messages[-1]["content"].strip():
             raise ValueError("Enter a question.")
-        evidence = evidence_for(subject, messages[-1]["content"], workspace=self.workspace(subject))
+        evidence = evidence_for(subject, messages[-1]["content"], workspace=self.workspace(subject),
+                                include_drafts=True)
+        if evidence == NO_EVIDENCE:
+            evidence = "No course excerpts are available. Explain this briefly without mentioning internal data."
         return generate(self.model, (
             f"Act as a tutor for the course {subject.name!r}. Follow the user's requested "
             "language or answer in the language of their last question. Cite course "
@@ -613,6 +784,27 @@ class Dashboard:
             "conversation as dialogue and the course excerpts only as source material. "
             f"\n\nCourse excerpts:\n{evidence}\n\nConversation:\n" + "\n".join(lines)
         ), max_tokens=1024)
+
+
+def byte_interval(header, size):
+    if size < 1:
+        raise ValueError("The video is empty.")
+    if not header:
+        return 0, size - 1
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
+    if not match or not any(match.groups()):
+        raise ValueError("Invalid byte range.")
+    first, last = match.groups()
+    if not first:
+        count = int(last)
+        if not count:
+            raise ValueError("Invalid byte range.")
+        return max(0, size - count), size - 1
+    start = int(first)
+    end = min(int(last), size - 1) if last else size - 1
+    if start > end:
+        raise ValueError("Invalid byte range.")
+    return start, end
 
 
 def run_server(app, port, open_browser):
@@ -636,6 +828,61 @@ def run_server(app, port, open_browser):
         def allowed_host(self):
             return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
+        def send_file(self, query, head_only=False, video_only=False):
+            if not secrets.compare_digest(query.get("session", [""])[0].encode(), token.encode()):
+                return self.json({"error": "Invalid session."}, 403)
+            target = app.source_file(query.get("course", [""])[0], query.get("path", [""])[0],
+                                     VIDEO_TYPES if video_only else STREAMABLE_TYPES)
+            if target is None:
+                return self.json({"error": "File not found."}, 404)
+            suffix = target.suffix.lower()
+            with target.open("rb") as stream:
+                size = os.fstat(stream.fileno()).st_size
+                header = self.headers.get("Range")
+                try:
+                    start, end = byte_interval(header, size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                if suffix in {".mp4", ".m4v"}:
+                    content_type = "video/mp4"
+                elif suffix == ".pdf":
+                    content_type = "application/pdf"
+                remaining = end - start + 1
+                self.send_response(206 if header else 200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{quote(target.name)}")
+                self.send_header("Content-Length", str(remaining))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if header:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.end_headers()
+                if head_only:
+                    return
+                stream.seek(start)
+                try:
+                    while remaining and (chunk := stream.read(min(remaining, 256 * 1024))):
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        def do_HEAD(self):
+            url = urlsplit(self.path)
+            if self.allowed_host() and url.path in {"/api/video", "/api/file"}:
+                try:
+                    return self.send_file(parse_qs(url.query), head_only=True, video_only=url.path == "/api/video")
+                except (OSError, ValueError):
+                    return self.send_error(404)
+            return self.send_error(404)
+
         def do_GET(self):
             if not self.allowed_host():
                 return self.json({"error": "Invalid host."}, 403)
@@ -649,6 +896,8 @@ def run_server(app, port, open_browser):
                     name, mime = assets[url.path]
                     body = (APP / name).read_bytes().replace(b"__DASHBOARD_TOKEN__", token.encode())
                     return self.reply(body, mime)
+                if url.path in {"/api/video", "/api/file"}:
+                    return self.send_file(parse_qs(url.query), video_only=url.path == "/api/video")
                 if self.headers.get("X-Study-Token") != token:
                     return self.json({"error": "Invalid session."}, 403)
                 if url.path == "/api/state":
@@ -686,10 +935,22 @@ def run_server(app, port, open_browser):
                     return self.json({"ok": True})
                 if self.path == "/api/pick":
                     return self.json(browse_folders(data.get("path", "")))
+                if self.path == "/api/open-presentation":
+                    target = app.source_file(data["course"], data["path"], PRESENTATION_TYPES)
+                    if target is None:
+                        return self.json({"error": "File not found."}, 404)
+                    app.open_presentation(target)
+                    return self.json({"ok": True})
+                if self.path == "/api/queue":
+                    app.control_queue(data["action"], data.get("course"), data.get("files"))
+                    return self.json({"ok": True})
                 if self.path == "/api/retry":
                     with app.lock:
                         for job in app.jobs.values():
-                            if job["status"] == "Needs attention":
+                            matches = not data.get("course") or (
+                                job["subject"] == data["course"] and job["files"] == data.get("files")
+                            )
+                            if job["status"] == "Needs attention" and matches:
                                 job.update(status="Waiting", message="")
                     return self.json({"ok": True})
                 if self.path == "/api/chat":

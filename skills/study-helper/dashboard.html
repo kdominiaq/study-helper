@@ -15,6 +15,31 @@
     .course-chat{margin-bottom:1rem}.stack{display:grid;gap:1rem;min-width:0}.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:1.2rem;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:.7rem;margin-bottom:.75rem}.imports{list-style:none;margin:0;padding:0}.imports li{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.imports li:last-child{padding-bottom:.15rem}.job-status{display:inline-block;margin:.35rem 0 0;font-size:.75rem;font-weight:660;color:#544694;background:#efedfa;border-radius:6px;padding:.12rem .45rem}.job-status.flag{color:var(--warning);background:#fff0e4}.job-status.ready{color:#25684b;background:#e8f5ed}.job-message{margin:.3rem 0 0;color:var(--muted);font-size:.8rem}.doc{background:none;border:0;color:var(--accent);font-weight:620;padding:.27rem .15rem;margin-left:.4rem;font-size:.8rem}.preview{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;border-top:1px solid var(--line);padding-top:.7rem;max-height:520px;overflow:auto}.chat-log{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:90px;max-height:240px;display:flex;flex-direction:column;gap:.5rem;padding:.2rem 0 .8rem}.message{max-width:min(100%,72ch);align-self:flex-start;border:1px solid #efedf4;border-radius:11px;background:#f6f5f9;padding:.65rem .8rem}.message.user{background:var(--tint);border-color:#e4ddfe;align-self:flex-end}.role{display:block;color:var(--muted);font-size:.75rem;font-weight:730;margin-bottom:.25rem}.model{font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}.row{display:flex;gap:.5rem;align-items:center}.row>input{flex:1;min-width:0}.empty{color:var(--muted);margin:.35rem 0}.field{display:grid;gap:.25rem;font-size:.85rem;font-weight:650}.hint{margin:.2rem 0;color:var(--muted);font-size:.82rem}
     dialog{border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 65px #25165725;padding:1.4rem;width:min(470px,calc(100% - 2rem));color:var(--ink)}dialog::backdrop{background:#29204426}dialog form{display:grid;gap:.9rem;margin-top:1rem}dialog .actions{display:flex;justify-content:flex-end;gap:.5rem}
     .folder-location{margin:.85rem 0;color:var(--muted);overflow-wrap:anywhere}.folder-options{list-style:none;padding:0;margin:.65rem 0;max-height:265px;overflow:auto}.folder-options button{width:100%;text-align:left;border:0}
+    .toolbar{flex-wrap:wrap}.queue-dialog{width:min(640px,calc(100% - 2rem))}.queue-list{max-height:min(65vh,520px);overflow:auto}.queue-course{display:block;color:var(--muted);font-size:.82rem;margin-bottom:.3rem}.queue-file:not(:empty){overflow-wrap:anywhere}.course-progress{margin-left:auto;flex:none}.import-spinner{display:inline-block;width:.85rem;height:.85rem;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;color:var(--accent);animation:import-spin .85s linear infinite}.job-status .import-spinner{width:.68rem;height:.68rem;margin-right:.35rem;vertical-align:-.05rem}.progress-label{display:inline-flex;align-items:center;gap:.45rem;color:var(--muted);font-size:.83rem}.connection{margin:0 0 1rem;color:var(--warning);overflow-wrap:anywhere}
+    @keyframes import-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.import-spinner{animation:none}}
+    :root[data-theme="dark"]{color-scheme:dark;--ink:#eeedf6;--muted:#b1adc3;--line:#393546;--accent:#b4a1ff;--tint:#362852;--paper:#1c1925;--warning:#ffc088;color:var(--ink);background:#121019}
+    [data-theme="dark"] body,[data-theme="dark"] .content{background:#121019}
+    [data-theme="dark"] .sidebar,[data-theme="dark"] .message{background:#1b1725}
+    [data-theme="dark"] .message.user,[data-theme="dark"] .card-body,[data-theme="dark"] .course-sections button[aria-pressed=true],[data-theme="dark"] .tree summary:hover,[data-theme="dark"] .tree-file:hover{background:var(--tint)}
+    [data-theme="dark"] .message,[data-theme="dark"] dialog{border-color:var(--line)}
+    [data-theme="dark"] dialog{background:var(--paper)}[data-theme="dark"] dialog::backdrop{background:#0009}
+    [data-theme="dark"] .tree [aria-current],[data-theme="dark"] .icon{color:var(--accent)}
+    [data-theme="dark"] .job-status{color:#d0c4ff;background:#35274f}
+    [data-theme="dark"] .job-status.ready{color:#a7e4c2;background:#213a30}
+    [data-theme="dark"] .job-status.flag{color:var(--warning);background:#432c24}
+    [data-theme="dark"] .error{color:#ffabb2}
+    [data-theme="dark"] .mark,[data-theme="dark"] button.primary{background:#7655cc;color:#fff;border-color:#7655cc}
+    [data-theme="dark"] button.primary:hover:not(:disabled){background:#6a4aca}
+    .video-link{color:var(--accent);text-decoration:none}.video-link:hover,a.doc:hover{text-decoration:underline}.progress-detail{margin:.35rem 0 0;color:var(--muted);font-size:.84rem}.partial-note{font-weight:650}
+    .markdown-preview{white-space:normal;line-height:1.55;max-height:min(65vh,680px);padding-right:.65rem}
+    .markdown-preview p,.markdown-preview ul,.markdown-preview ol{margin:.45rem 0 .85rem}
+    .markdown-preview h1,.markdown-preview h2,.markdown-preview h3,.markdown-preview h4,.markdown-preview h5,.markdown-preview h6{margin:1rem 0 .4rem;line-height:1.3}
+    .markdown-preview > :first-child,.markdown-preview li > :first-child{margin-top:0}
+    .markdown-preview li > p,.markdown-preview li > ul,.markdown-preview li > ol{margin:.25rem 0}
+    .markdown-preview ul,.markdown-preview ol{padding-inline-start:1.45rem}
+    .markdown-preview .table-scroll{overflow:auto;margin:.65rem 0 1rem}
+    .markdown-preview table{border-collapse:collapse;width:100%}.markdown-preview td,.markdown-preview th{border:1px solid var(--line);padding:.45rem .6rem;text-align:start;vertical-align:top}.markdown-preview th{background:var(--tint)}
+    .markdown-preview hr{border:0;border-top:1px solid var(--line);margin:1rem 0}.markdown-preview pre{white-space:pre-wrap;background:var(--tint);padding:.65rem;border-radius:6px}.markdown-preview blockquote{margin:.7rem 0;padding-inline-start:.85rem;border-inline-start:3px solid var(--line)}
     @media(max-width:980px){.layout{grid-template-columns:242px minmax(0,1fr)}}
     @media(max-width:650px){.layout{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--line);gap:.8rem;padding:1rem}.tree{max-height:230px;overflow:auto}.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:.65rem}.toolbar button{padding:.35rem .5rem}.panel{padding:1rem}}
   </style>
@@ -34,11 +59,14 @@
       <header class="topbar">
         <p class="breadcrumb" id="breadcrumb">Folder nauki</p>
         <div class="toolbar">
+          <button type="button" id="queue-button">Kolejka</button>
           <button type="button" id="settings-button" data-i18n="settings">Ustawienia folderu</button>
-          <button type="button" id="language-button">Polski</button>
+          <button type="button" id="language-button">🇵🇱 Polski</button>
+          <button type="button" id="theme-button" aria-label="Włącz ciemny motyw">🌙</button>
         </div>
       </header>
       <main>
+        <p class="connection" id="connection" role="status" hidden></p>
         <p class="error" id="error" role="alert"></p>
         <section id="welcome">
           <h1 data-i18n="welcome">Twoje przedmioty</h1>
@@ -49,7 +77,8 @@
           <div class="course-header">
             <h1 id="course-title"></h1>
             <button type="button" class="primary" id="add-file" data-i18n="addFile">Dodaj plik</button>
-            <input id="file-picker" type="file" accept=".mp4,.mkv,.mov,.webm,.m4v,.pdf,.md" hidden>
+            <span class="progress-label" id="course-progress" hidden></span>
+            <input id="file-picker" type="file" accept=".mp4,.mkv,.mov,.webm,.m4v,.pdf,.ppt,.pptx,.md" hidden>
           </div>
           <p id="upload-note" class="upload-note muted" role="status"></p>
           <section class="panel course-chat">
@@ -71,6 +100,7 @@
               <div class="panel-head"><h2 data-i18n="imports">Importy i weryfikacja</h2><button id="retry" hidden data-i18n="retry">Ponów nieudane</button></div>
               <p class="empty" id="imports-empty"></p>
               <ul class="imports" id="imports"></ul>
+              <ul class="imports" id="presentation-files" hidden></ul>
             </section>
             <section class="panel" id="notes-panel" hidden>
               <div class="panel-head"><h2 data-i18n="notes">Notatki</h2></div>
@@ -102,7 +132,7 @@
             </section>
             <section class="panel" id="reader" hidden>
               <div class="panel-head"><h2 id="document-title"></h2><button type="button" id="close-reader" data-i18n="close">Zamknij</button></div>
-              <pre class="preview" id="preview"></pre>
+              <div class="preview markdown-preview" id="preview"></div>
             </section>
           </div>
         </section>
@@ -113,7 +143,7 @@
     <h2 id="language-title" data-i18n="uiLanguage">Język interfejsu</h2>
     <form method="dialog" id="language-form">
       <label class="field"><span data-i18n="chooseLanguage">Wybierz język panelu</span>
-        <select id="ui-language"><option value="pl">Polski</option><option value="en">English</option></select>
+        <select id="ui-language"><option value="pl">🇵🇱 Polski</option><option value="en">🇬🇧 English</option></select>
       </label>
       <div class="actions"><button class="primary" data-i18n="continue">Dalej</button></div>
     </form>
@@ -144,6 +174,18 @@
       <button type="button" id="folder-cancel" data-i18n="close">Zamknij</button>
       <button type="button" class="primary" id="folder-use" data-i18n="useFolder" disabled>Wybierz ten folder</button>
     </div>
+  </dialog>
+  <dialog class="queue-dialog" id="queue-dialog" aria-labelledby="queue-title">
+    <div class="panel-head"><h2 id="queue-title" data-i18n="queue">Kolejka</h2><button type="button" id="queue-close" data-i18n="close">Zamknij</button></div>
+    <div class="toolbar">
+      <button type="button" id="queue-pause" data-i18n="pause">Wstrzymaj</button>
+      <button type="button" id="queue-stop" data-i18n="stop">Stop</button>
+      <button type="button" id="queue-start" data-i18n="start">Start</button>
+    </div>
+    <p class="progress-detail" id="queue-status" role="status" hidden></p>
+    <p class="error" id="queue-error" role="alert"></p>
+    <p class="empty" id="queue-empty" data-i18n="queueEmpty">Brak zadań do wykonania.</p>
+    <ul class="imports queue-list" id="queue-list"></ul>
   </dialog>
 </body>
 </html>

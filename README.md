@@ -11,7 +11,7 @@ Ask Codex to install the skill from its GitHub directory:
 $skill-installer install https://github.com/kdominiaq/study-helper/tree/main/skills/study-helper
 ```
 
-Restart Codex if the skill does not appear. Invoke `$study-helper` and ask Codex to set up and launch the dashboard. The first run downloads the required tools and local models.
+If the skill does not appear, restart Codex. Invoke `$study-helper` and ask Codex to set up and launch the dashboard. The first run downloads the required tools and local models.
 
 For standalone use, clone or download this repository and open a terminal in `skills/study-helper`. Run the following commands from that folder.
 
@@ -42,13 +42,17 @@ Studies/
     formula-notes.md
 ```
 
-- Put course folders directly under the study folder or organize them by semester and activity, for example `Semestr I/Wykłady/Ekonomia`. The left sidebar preserves that hierarchy. Select a course to browse its files and select a Markdown file to read it. Study Helper creates a `KNOWLEDGE.md` starter if needed. The course chat also reads your own Markdown notes and generated summaries.
-- **Materials** lists recorded lectures, PDF slides and source Markdown. **Add file** copies a source into the course's `materials` folder, or an existing `Materiały` folder. Choose a different name if that file already exists.
-- **Notes** lists summaries, authored notes and course knowledge. **Study** lists generated quizzes and can generate a saved set of flashcards from the course notes. Reveal each answer and navigate with the previous and next buttons.
+- Put course folders directly under the study folder or organize them by semester and activity, for example `Semestr I/Wykłady/Ekonomia`. The left sidebar preserves that hierarchy. Select a course to browse its files and select a Markdown file to read it. The course chat reads your own Markdown notes and generated summaries.
+- **Materials** lists recorded lectures, PDFs, PowerPoint presentations and source Markdown. **Open file** opens a PDF in a separate browser tab. On macOS and Windows, it opens a PowerPoint presentation directly from the course folder using the default desktop app. **Add file** copies a source into the course's `materials` folder, or an existing `Materiały` folder. Choose a different name if that file already exists.
+- **Notes** lists summaries, authored notes and course knowledge. **Study** lists generated quizzes and can generate a saved set of flashcards from the course notes, including saved lecture drafts. Reveal each answer and navigate with the previous and next buttons.
 - The watcher scans every five seconds by default while the dashboard is running. It queues existing and new material, waits for files to stabilize, and rechecks changes. A video and PDF with the same filename stem in the same folder are processed together. Unpaired sources are processed separately. Generated files are skipped on future scans.
+- The **Queue** shows active, waiting and blocked imports. **Pause** pauses the queue after the current processing step. **Start** resumes a paused queue. **Stop** pauses the queue and marks the active job as stopped after its current step. Use **Start** on the stopped row to put that job back in the queue. Queue controls apply to the current dashboard session.
+- Recorded lectures are analyzed in two-minute segments. The **Queue** and **Imports and reviews** show the current time range, completed segments and an estimated time remaining once at least one segment has finished. Use **Open recording** to play the source in another tab. Playback depends on your browser's support for the recording's format.
+- After analysis, the dashboard shows which part of the notes or quiz is being generated, followed by saving, flashcards and review as applicable. The time estimate covers segment analysis.
+- During analysis, **Notes** shows a draft with all saved timestamped segments. Use **Resume** after a failure. The app reuses the saved transcription and completed segments. After processing, the draft is replaced by the final notes, quiz and recording flashcards.
 - The watcher writes `summary.md`, `quiz.md` and `review.md` under the course's `study-output` folder. Markdown in the materials folder generates notes and a quiz. Authored Markdown outside it receives a review. Reports flag possible contradictions or misplaced material with supporting sources. Original files stay in place.
-- Open **Course chat** to ask the local Ollama model about the selected course. The chat cites relevant Markdown excerpts from that course. Conversation history stays in the current browser session.
-- Choose `auto` or a specific language for background summaries and quizzes. If automatic detection cannot identify a language, choose one in settings and retry. The interface language is a separate setting that the browser remembers. Course chat answers in the language of your question by default.
+- Open **Course chat** to ask the local Ollama model about the selected course. The chat can cite saved lecture drafts while an import is in progress. Conversation history stays in the current browser session.
+- Choose `auto` or a specific language for background summaries and quizzes. If automatic detection cannot identify a language, choose one in settings and retry. The browser remembers the interface language and light or dark theme. Course chat answers in the language of your question by default.
 
 ## Command line
 
