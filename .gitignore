@@ -1,0 +1,12 @@
+__pycache__/
+.study-helper/
+.DS_Store
+study-output/
+notes/
+models/
+*.bin
+*.mp4
+*.mkv
+*.mov
+*.pdf
+*.pptx
