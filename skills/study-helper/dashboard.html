@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="study-token" content="__DASHBOARD_TOKEN__">
+  <title>Study Helper</title>
+  <style>
+    :root{font:15px/1.5 system-ui,-apple-system,sans-serif;color:#232033;background:#fff;color-scheme:light;--ink:#232033;--muted:#656478;--line:#e4e3ed;--accent:#503bb2;--tint:#eeeafe;--paper:#fff;--warning:#a24917}
+    *{box-sizing:border-box}body{margin:0;background:#fff;min-height:100vh}button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}input,select{width:100%;padding:.65rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--paper)}button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:.55rem .8rem}button:hover:not(:disabled){background:var(--tint)}button.primary{background:var(--accent);border-color:var(--accent);color:white;font-weight:650}button.primary:hover:not(:disabled){background:#432f9a}:focus-visible{outline:2px solid #7359df;outline-offset:3px}[hidden]{display:none!important}
+    .layout{display:grid;grid-template-columns:288px minmax(0,1fr);min-height:100vh}.sidebar{display:flex;flex-direction:column;gap:1.55rem;background:#faf9fe;border-right:1px solid var(--line);padding:1.6rem 1rem;min-width:0}.brand{display:flex;align-items:center;gap:.65rem;margin:0 .4rem;font-size:1.14rem;font-weight:760;letter-spacing:-.02em}.mark{width:32px;height:32px;display:grid;place-items:center;background:var(--accent);color:white;border-radius:9px;font-size:.81rem}.tree-title{margin:0 .4rem .55rem;font-size:.77rem;font-weight:720;color:var(--muted);letter-spacing:.025em}.tree ul{list-style:none;padding:0;margin:0}.tree ul ul{padding-left:.6rem;margin-left:.66rem;border-left:1px solid var(--line)}.tree details{margin:.14rem 0}.tree summary,.tree-file{min-height:33px;width:100%;display:flex;align-items:center;gap:.45rem;list-style:none;overflow-wrap:anywhere;line-height:1.25;border:0;border-radius:7px;background:transparent;text-align:left;padding:.43rem .46rem;font-size:.84rem;cursor:pointer}.tree summary::-webkit-details-marker{display:none}.tree summary::before{content:"";width:.32rem;height:.32rem;border-right:1.5px solid var(--muted);border-top:1.5px solid var(--muted);transform:rotate(45deg);flex:0 0 .32rem;margin:0 .22rem 0 .1rem}.tree details[open]>summary::before{transform:rotate(135deg) translate(-1px,-1px)}.tree summary:hover,.tree-file:hover{background:#f3f1fc}.tree [aria-current]{background:var(--tint);color:#403096;font-weight:700}.tree-file{padding-left:1rem}.tree-media{font-size:.84rem;color:var(--muted);padding:.38rem .45rem .38rem 1rem;overflow-wrap:anywhere}.icon{width:.82rem;height:.66rem;border:1.5px solid currentColor;border-radius:2px;color:#7862c8;flex:none}.file-icon{width:.65rem;height:.82rem}.demo{margin:0 .4rem;color:var(--muted);font-size:.8rem}
+    .content{min-width:0;background:#fff}.topbar{height:74px;padding:0 clamp(1rem,3vw,2.7rem);display:flex;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line);background:var(--paper)}.breadcrumb{margin:0;color:var(--muted);font-size:.87rem;overflow-wrap:anywhere}.toolbar{display:flex;gap:.55rem}.toolbar button{font-size:.83rem;white-space:nowrap}main{max-width:1450px;margin:auto;padding:clamp(1rem,3vw,2.7rem)}h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.08;letter-spacing:-.055em;margin:0 0 1.5rem;overflow-wrap:anywhere}h2{font-size:1.05rem;margin:0;letter-spacing:-.018em}.muted{color:var(--muted)}.error{color:#a12032;overflow-wrap:anywhere}.error:empty{display:none}
+    .course-header{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.2rem}.course-header h1{margin:0}.upload-note{margin:-.45rem 0 1rem;font-size:.86rem;overflow-wrap:anywhere}.upload-note:empty{display:none}
+    .course-sections{display:flex;gap:.25rem;border-bottom:1px solid var(--line);margin:0 0 1rem}.course-sections button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:7px 7px 0 0;font-weight:650;color:var(--muted);padding:.6rem .8rem}.course-sections button[aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent);background:#f0ecfc}.course-files{list-style:none;padding:0;margin:0}.course-files li{border-top:1px solid var(--line);padding:.5rem 0}.course-files button{padding:.3rem .1rem;margin:0;text-align:left;overflow-wrap:anywhere}.card-body{background:#f5f2fd;border-radius:10px;padding:1rem;overflow-wrap:anywhere}.card-body p{margin:0}.card-body p+p{margin-top:.7rem}.card-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.85rem}.card-counter{margin-left:auto;color:var(--muted);font-size:.82rem}
+    .course-chat{margin-bottom:1rem}.stack{display:grid;gap:1rem;min-width:0}.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:1.2rem;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:.7rem;margin-bottom:.75rem}.imports{list-style:none;margin:0;padding:0}.imports li{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.imports li:last-child{padding-bottom:.15rem}.job-status{display:inline-block;margin:.35rem 0 0;font-size:.75rem;font-weight:660;color:#544694;background:#efedfa;border-radius:6px;padding:.12rem .45rem}.job-status.flag{color:var(--warning);background:#fff0e4}.job-status.ready{color:#25684b;background:#e8f5ed}.job-message{margin:.3rem 0 0;color:var(--muted);font-size:.8rem}.doc{background:none;border:0;color:var(--accent);font-weight:620;padding:.27rem .15rem;margin-left:.4rem;font-size:.8rem}.preview{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;border-top:1px solid var(--line);padding-top:.7rem;max-height:520px;overflow:auto}.chat-log{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:90px;max-height:240px;display:flex;flex-direction:column;gap:.5rem;padding:.2rem 0 .8rem}.message{max-width:min(100%,72ch);align-self:flex-start;border:1px solid #efedf4;border-radius:11px;background:#f6f5f9;padding:.65rem .8rem}.message.user{background:var(--tint);border-color:#e4ddfe;align-self:flex-end}.role{display:block;color:var(--muted);font-size:.75rem;font-weight:730;margin-bottom:.25rem}.model{font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}.row{display:flex;gap:.5rem;align-items:center}.row>input{flex:1;min-width:0}.empty{color:var(--muted);margin:.35rem 0}.field{display:grid;gap:.25rem;font-size:.85rem;font-weight:650}.hint{margin:.2rem 0;color:var(--muted);font-size:.82rem}
+    dialog{border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 65px #25165725;padding:1.4rem;width:min(470px,calc(100% - 2rem));color:var(--ink)}dialog::backdrop{background:#29204426}dialog form{display:grid;gap:.9rem;margin-top:1rem}dialog .actions{display:flex;justify-content:flex-end;gap:.5rem}
+    .folder-location{margin:.85rem 0;color:var(--muted);overflow-wrap:anywhere}.folder-options{list-style:none;padding:0;margin:.65rem 0;max-height:265px;overflow:auto}.folder-options button{width:100%;text-align:left;border:0}
+    @media(max-width:980px){.layout{grid-template-columns:242px minmax(0,1fr)}}
+    @media(max-width:650px){.layout{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--line);gap:.8rem;padding:1rem}.tree{max-height:230px;overflow:auto}.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:.65rem}.toolbar button{padding:.35rem .5rem}.panel{padding:1rem}}
+  </style>
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="brand"><span class="mark" aria-hidden="true">SH</span>Study Helper</p>
+      <p id="demo-label" class="demo" data-i18n="demo" hidden>Dane przykładowe</p>
+      <div>
+        <p class="tree-title" id="tree-title" data-i18n="tree">Przedmioty i pliki</p>
+        <nav class="tree" id="courses" aria-labelledby="tree-title"></nav>
+      </div>
+    </aside>
+    <div class="content">
+      <header class="topbar">
+        <p class="breadcrumb" id="breadcrumb">Folder nauki</p>
+        <div class="toolbar">
+          <button type="button" id="settings-button" data-i18n="settings">Ustawienia folderu</button>
+          <button type="button" id="language-button">Polski</button>
+        </div>
+      </header>
+      <main>
+        <p class="error" id="error" role="alert"></p>
+        <section id="welcome">
+          <h1 data-i18n="welcome">Twoje przedmioty</h1>
+          <p class="muted" id="intro"></p>
+          <button type="button" id="welcome-settings" class="primary" data-i18n="settings">Ustawienia folderu</button>
+        </section>
+        <section id="workspace" hidden>
+          <div class="course-header">
+            <h1 id="course-title"></h1>
+            <button type="button" class="primary" id="add-file" data-i18n="addFile">Dodaj plik</button>
+            <input id="file-picker" type="file" accept=".mp4,.mkv,.mov,.webm,.m4v,.pdf,.md" hidden>
+          </div>
+          <p id="upload-note" class="upload-note muted" role="status"></p>
+          <section class="panel course-chat">
+            <div class="panel-head"><h2 data-i18n="chat">Czat przedmiotu</h2><span class="model" id="model"></span></div>
+            <div id="chat-log" class="chat-log" role="log"></div>
+            <form class="row" id="chat">
+              <input id="message" aria-label="Pytanie" placeholder="Zapytaj o ten przedmiot…" maxlength="2400" required>
+              <button class="primary" id="send" data-i18n="send">Wyślij</button>
+            </form>
+            <p class="error" id="chat-error" role="alert"></p>
+          </section>
+          <nav class="course-sections" id="course-sections" aria-label="Sekcje przedmiotu">
+            <button type="button" data-section="materials" data-i18n="materials" aria-pressed="true">Materiały</button>
+            <button type="button" data-section="notes" data-i18n="notes" aria-pressed="false">Notatki</button>
+            <button type="button" data-section="learn" data-i18n="learn" aria-pressed="false">Ucz się</button>
+          </nav>
+          <div class="stack">
+            <section class="panel" id="imports-panel">
+              <div class="panel-head"><h2 data-i18n="imports">Importy i weryfikacja</h2><button id="retry" hidden data-i18n="retry">Ponów nieudane</button></div>
+              <p class="empty" id="imports-empty"></p>
+              <ul class="imports" id="imports"></ul>
+            </section>
+            <section class="panel" id="notes-panel" hidden>
+              <div class="panel-head"><h2 data-i18n="notes">Notatki</h2></div>
+              <p class="empty" id="notes-empty" data-i18n="notesEmpty">Opracowane notatki pojawią się po imporcie materiałów.</p>
+              <ul class="course-files" id="notes-files"></ul>
+            </section>
+            <section class="panel" id="quiz-panel" hidden>
+              <div class="panel-head"><h2 data-i18n="quizzes">Quizy</h2></div>
+              <p class="empty" id="quiz-empty" data-i18n="quizEmpty">Quizy pojawią się po opracowaniu materiałów.</p>
+              <ul class="course-files" id="quiz-files"></ul>
+            </section>
+            <section class="panel" id="flashcards-panel" hidden>
+              <div class="panel-head"><h2 data-i18n="flashcards">Fiszki</h2><button type="button" id="make-cards">Utwórz fiszki</button></div>
+              <p class="empty" id="cards-empty" data-i18n="cardsEmpty">Utwórz fiszki z notatek tego przedmiotu.</p>
+              <p class="error" id="cards-error" role="alert"></p>
+              <div id="card-view" hidden>
+                <div class="card-body">
+                  <p id="card-question"></p>
+                  <p id="card-answer" hidden></p>
+                  <p class="model" id="card-source" hidden></p>
+                </div>
+                <div class="card-actions">
+                  <button type="button" id="previous-card" data-i18n="previousCard">Poprzednia</button>
+                  <button type="button" class="primary" id="reveal-card">Pokaż odpowiedź</button>
+                  <button type="button" id="next-card" data-i18n="nextCard">Następna</button>
+                  <span class="card-counter" id="card-counter"></span>
+                </div>
+              </div>
+            </section>
+            <section class="panel" id="reader" hidden>
+              <div class="panel-head"><h2 id="document-title"></h2><button type="button" id="close-reader" data-i18n="close">Zamknij</button></div>
+              <pre class="preview" id="preview"></pre>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <dialog id="language-dialog" aria-labelledby="language-title">
+    <h2 id="language-title" data-i18n="uiLanguage">Język interfejsu</h2>
+    <form method="dialog" id="language-form">
+      <label class="field"><span data-i18n="chooseLanguage">Wybierz język panelu</span>
+        <select id="ui-language"><option value="pl">Polski</option><option value="en">English</option></select>
+      </label>
+      <div class="actions"><button class="primary" data-i18n="continue">Dalej</button></div>
+    </form>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title" data-i18n="settings">Ustawienia folderu</h2>
+    <form id="configure">
+      <label class="field" for="root" data-i18n="parent">Folder główny</label>
+      <div class="row"><input id="root" placeholder="/path/to/studies" required><button type="button" id="pick" data-i18n="pick">Wybierz folder</button></div>
+      <label class="field"><span data-i18n="outputLanguage">Język notatek i quizów</span><input id="language" list="language-options" placeholder="auto" required></label>
+      <p class="hint" data-i18n="languageHint">Użyj „auto”, aby wykryć język materiału.</p>
+      <datalist id="language-options"><option value="auto"><option value="English"><option value="Polish"></datalist>
+      <p id="settings-error" class="error" role="alert"></p>
+      <div class="actions"><button type="button" id="close-settings" data-i18n="close">Zamknij</button><button class="primary" type="submit" data-i18n="watch">Obserwuj folder</button></div>
+    </form>
+  </dialog>
+  <dialog id="folder-picker" aria-labelledby="folder-picker-title">
+    <h2 id="folder-picker-title" data-i18n="pick">Wybierz folder</h2>
+    <p class="folder-location" id="folder-location"></p>
+    <div class="row">
+      <button type="button" id="folder-parent" data-i18n="parentDirectory">Folder wyżej</button>
+      <button type="button" id="folder-home" data-i18n="homeDirectory">Katalog domowy</button>
+    </div>
+    <div class="row" id="folder-drives" hidden></div>
+    <ul class="folder-options" id="folder-options"></ul>
+    <p class="error" id="folder-error" role="alert"></p>
+    <div class="row">
+      <button type="button" id="folder-cancel" data-i18n="close">Zamknij</button>
+      <button type="button" class="primary" id="folder-use" data-i18n="useFolder" disabled>Wybierz ten folder</button>
+    </div>
+  </dialog>
+</body>
+</html>
